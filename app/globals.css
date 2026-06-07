@@ -1,0 +1,301 @@
+@import "tailwindcss";
+
+/* ─── Design Tokens ────────────────────────────────────────────────── */
+:root {
+  --white:   #ffffff;
+  --black:   #000000;
+  --red:     #ff0000;
+  --yellow:  #ffe100;
+
+  --off-white: #fafafa;
+  --paper:     #f5f5f3;
+  --smoke:     #ebebeb;
+  --mid:       #a0a0a0;
+  --dim:       #6b6b6b;
+  --ink:       #1a1a1a;
+
+  --red-soft:    rgba(255,0,0,0.07);
+  --red-border:  rgba(255,0,0,0.18);
+  --yellow-soft: rgba(255,225,0,0.12);
+  --yellow-border: rgba(255,225,0,0.35);
+
+  --radius-sm: 6px;
+  --radius:    12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow:    0 4px 16px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.04);
+  --shadow-lg: 0 12px 40px rgba(0,0,0,0.1), 0 4px 12px rgba(0,0,0,0.06);
+
+  --font-display: "Ysabeau Infant", Georgia, serif;
+  --font-body:    "Ysabeau", Georgia, serif;
+}
+
+/* ─── Reset & Base ─────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  background: var(--white);
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+::selection { background: var(--yellow); color: var(--black); }
+
+img, video { max-width: 100%; display: block; }
+
+button { cursor: pointer; font-family: inherit; }
+
+a { color: inherit; text-decoration: none; }
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--smoke); }
+::-webkit-scrollbar-thumb { background: var(--mid); border-radius: 2px; }
+
+/* ─── Typography ───────────────────────────────────────────────────── */
+.font-display { font-family: var(--font-display); }
+.font-body    { font-family: var(--font-body); }
+
+/* ─── Animations ───────────────────────────────────────────────────── */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(16px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes bar-grow {
+  from { width: 0; }
+  to   { width: var(--bar-w, 0%); }
+}
+@keyframes spin-arc {
+  from { stroke-dashoffset: 226; }
+  to   { stroke-dashoffset: 0; }
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(0.85); }
+}
+@keyframes shimmer {
+  0%   { background-position: -600px 0; }
+  100% { background-position: 600px 0; }
+}
+
+.anim-fade-up  { animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-fade-in  { animation: fade-in 0.4s ease both; }
+.anim-slide-r  { animation: slide-in-right 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+.d-0  { animation-delay: 0ms; }
+.d-1  { animation-delay: 80ms; }
+.d-2  { animation-delay: 160ms; }
+.d-3  { animation-delay: 240ms; }
+.d-4  { animation-delay: 320ms; }
+.d-5  { animation-delay: 400ms; }
+.d-6  { animation-delay: 480ms; }
+.d-7  { animation-delay: 560ms; }
+.d-8  { animation-delay: 640ms; }
+
+/* ─── Skeleton shimmer ─────────────────────────────────────────────── */
+.skeleton {
+  background: linear-gradient(90deg, var(--smoke) 25%, var(--paper) 50%, var(--smoke) 75%);
+  background-size: 600px 100%;
+  animation: shimmer 1.4s ease infinite;
+  border-radius: var(--radius-sm);
+}
+
+/* ─── Drop zone ────────────────────────────────────────────────────── */
+.drop-zone {
+  border: 2px dashed var(--smoke);
+  border-radius: var(--radius-xl);
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  cursor: pointer;
+}
+.drop-zone:hover, .drop-zone.dz-active {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+.drop-zone.dz-has-file {
+  border-color: var(--black);
+  border-style: solid;
+  background: var(--off-white);
+}
+
+/* ─── Buttons ──────────────────────────────────────────────────────── */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--black);
+  color: var(--white);
+  border: none;
+  border-radius: var(--radius);
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
+  padding: 14px 28px;
+  transition: background 0.18s, transform 0.15s, box-shadow 0.18s;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--red);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(255,0,0,0.25);
+}
+.btn-primary:active:not(:disabled) { transform: translateY(0); }
+.btn-primary:disabled {
+  background: var(--smoke);
+  color: var(--mid);
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  color: var(--dim);
+  border: 1.5px solid var(--smoke);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 8px 16px;
+  transition: border-color 0.18s, color 0.18s, background 0.18s;
+}
+.btn-ghost:hover {
+  border-color: var(--black);
+  color: var(--black);
+  background: var(--off-white);
+}
+
+/* ─── Cards ────────────────────────────────────────────────────────── */
+.card {
+  background: var(--white);
+  border: 1.5px solid var(--smoke);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  transition: box-shadow 0.2s;
+}
+.card:hover { box-shadow: var(--shadow); }
+
+/* ─── Score badge ──────────────────────────────────────────────────── */
+.score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  font-size: 0.8rem;
+  border-radius: 999px;
+  padding: 4px 10px;
+  letter-spacing: 0.02em;
+}
+
+/* ─── Tag/chip ─────────────────────────────────────────────────────── */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  border-radius: 6px;
+  padding: 4px 10px;
+  line-height: 1.4;
+}
+.chip-red    { background: var(--red-soft); color: var(--red); }
+.chip-yellow { background: var(--yellow-soft); color: #7a6a00; border: 1px solid var(--yellow-border); }
+.chip-black  { background: var(--ink); color: var(--white); }
+.chip-smoke  { background: var(--smoke); color: var(--dim); }
+.chip-green  { background: rgba(0,160,90,0.08); color: #006b3a; }
+
+/* ─── Progress bar ─────────────────────────────────────────────────── */
+.progress-track {
+  width: 100%;
+  height: 6px;
+  background: var(--smoke);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  animation: bar-grow 1s cubic-bezier(0.34, 1.2, 0.64, 1) both;
+}
+
+/* ─── Section label ────────────────────────────────────────────────── */
+.section-label {
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mid);
+}
+
+/* ─── Divider ──────────────────────────────────────────────────────── */
+.divider { border: none; border-top: 1.5px solid var(--smoke); }
+
+/* ─── Red accent stripe ────────────────────────────────────────────── */
+.accent-bar {
+  width: 32px;
+  height: 4px;
+  background: var(--red);
+  border-radius: 2px;
+}
+
+/* ─── Loading spinner ──────────────────────────────────────────────── */
+@keyframes rotate {
+  to { transform: rotate(360deg); }
+}
+.spinner {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid var(--smoke);
+  border-top-color: var(--black);
+  border-radius: 50%;
+  animation: rotate 0.7s linear infinite;
+}
+
+/* Loading arc in SVG (replaces inline <style> in LoadingView) */
+.loading-arc {
+  transform-origin: 40px 40px;
+  animation: rotate 1.8s linear infinite;
+}
+
+/* ─── Responsive helpers ───────────────────────────────────────────── */
+.container {
+  width: 100%;
+  max-width: 1100px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+@media (min-width: 640px)  { .container { padding-left: 32px; padding-right: 32px; } }
+@media (min-width: 1024px) { .container { padding-left: 48px; padding-right: 48px; } }
+
+/* ─── Focus styles ─────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2.5px solid var(--red);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
