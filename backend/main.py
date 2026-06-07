@@ -3,6 +3,8 @@ import io
 import json
 import os
 import re
+import time
+from collections import defaultdict
 from functools import lru_cache
 from typing import Annotated, Literal, Optional
 
@@ -16,7 +18,7 @@ from pypdf import PdfReader
 
 load_dotenv()
 
-# ─── App ─────────────────────────────────────────────────────────────────────
+# ─── App ──────────────────────────────────────────────────────────────────────
 
 app = FastAPI(title="Analytiq API", version="1.0.0")
 
@@ -36,10 +38,7 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
-# ─── Simple in-memory rate limiter ───────────────────────────────────────────
-
-import time
-from collections import defaultdict
+# ─── Rate limiter ─────────────────────────────────────────────────────────────
 
 _request_log: dict[str, list[float]] = defaultdict(list)
 RATE_LIMIT_REQUESTS = int(os.getenv("RATE_LIMIT_REQUESTS", "5"))
@@ -47,11 +46,9 @@ RATE_LIMIT_WINDOW   = int(os.getenv("RATE_LIMIT_WINDOW",   "60"))
 
 
 def _check_rate_limit(ip: str) -> None:
-    now = time.monotonic()
+    now          = time.monotonic()
     window_start = now - RATE_LIMIT_WINDOW
-    log = _request_log[ip]
-    # prune old entries
-    _request_log[ip] = [t for t in log if t > window_start]
+    _request_log[ip] = [t for t in _request_log[ip] if t > window_start]
     if len(_request_log[ip]) >= RATE_LIMIT_REQUESTS:
         raise HTTPException(
             status_code=429,
@@ -60,10 +57,10 @@ def _check_rate_limit(ip: str) -> None:
     _request_log[ip].append(now)
 
 
-# ─── Pydantic Schemas ─────────────────────────────────────────────────────────
+# ─── Pydantic schemas ─────────────────────────────────────────────────────────
 
 class SkillGap(BaseModel):
-    skill: str
+    skill:      str
     importance: Literal["high", "medium", "low"]
 
 
@@ -76,27 +73,29 @@ class ATSCheck(BaseModel):
 
 
 class JobMatch(BaseModel):
-    match_score:      int = Field(ge=0, le=100)
-    matching_skills:  list[str]
-    missing_skills:   list[SkillGap]
-    recommendation:   str
+    match_score:     int = Field(ge=0, le=100)
+    matching_skills: list[str]
+    missing_skills:  list[SkillGap]
+    recommendation:  str
 
 
 class ResumeAnalysis(BaseModel):
-    overall_score:          int = Field(ge=0, le=100)
-    professional_summary:   str
-    technical_skills:       list[str]
-    soft_skills:            list[str]
-    strengths:              list[str]
-    weaknesses:             list[str]
+    overall_score:           int = Field(ge=0, le=100)
+    professional_summary:    str
+    technical_skills:        list[str]
+    soft_skills:             list[str]
+    strengths:               list[str]
+    weaknesses:              list[str]
     improvement_suggestions: list[str]
-    recommended_roles:      list[str]
+    recommended_roles:       list[str]
     experience_level: Literal["Junior", "Mid-Level", "Senior", "Lead/Principal"]
     ats:       ATSCheck
     job_match: Optional[JobMatch] = None
 
 
-# ─── LLM singleton ───────────────────────────────────────────────────────────
+# ─── LLM singleton ────────────────────────────────────────────────────────────
+# max_retries=0 disables LangChain's built-in exponential-backoff retry loop.
+# We catch errors ourselves and return clean HTTP responses immediately.
 
 @lru_cache(maxsize=1)
 def _get_llm() -> ChatGoogleGenerativeAI:
@@ -107,16 +106,16 @@ def _get_llm() -> ChatGoogleGenerativeAI:
         model="gemini-2.5-flash",
         google_api_key=api_key,
         temperature=0.2,
+        max_retries=0,  # disable LangChain retry loop — we handle errors ourselves
     )
 
 
-# ─── PDF helper ──────────────────────────────────────────────────────────────
+# ─── PDF helper ───────────────────────────────────────────────────────────────
 
 _PDF_MAGIC = b"%PDF"
 
 
 def _extract_text(file_bytes: bytes) -> str:
-    # Magic-bytes check: rejects non-PDF even if extension says .pdf
     if not file_bytes.startswith(_PDF_MAGIC):
         raise HTTPException(
             status_code=422,
@@ -124,8 +123,8 @@ def _extract_text(file_bytes: bytes) -> str:
         )
     try:
         reader = PdfReader(io.BytesIO(file_bytes))
-        pages = [p.extract_text() or "" for p in reader.pages]
-        text  = "\n".join(pages).strip()
+        pages  = [p.extract_text() or "" for p in reader.pages]
+        text   = "\n".join(pages).strip()
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"PDF parsing error: {exc}") from exc
 
@@ -142,7 +141,7 @@ def _extract_text(file_bytes: bytes) -> str:
     return text
 
 
-# ─── Prompt ──────────────────────────────────────────────────────────────────
+# ─── Prompt ───────────────────────────────────────────────────────────────────
 
 ANALYSIS_PROMPT = PromptTemplate(
     input_variables=["resume", "job_description"],
@@ -191,10 +190,38 @@ Score honestly: strong senior resumes score 80-90, most score 50-70.
 """,
 )
 
-LLM_TIMEOUT_SECONDS = 50
+LLM_TIMEOUT_SECONDS = 45
 
 
-# ─── Routes ──────────────────────────────────────────────────────────────────
+# ─── Error classifier ─────────────────────────────────────────────────────────
+
+def _classify_llm_error(exc: Exception) -> HTTPException:
+    """Turn raw LLM/API exceptions into clean HTTP errors."""
+    msg = str(exc).lower()
+
+    if "429" in msg or "resource_exhausted" in msg or "quota" in msg:
+        return HTTPException(
+            status_code=429,
+            detail=(
+                "Gemini API quota exceeded. "
+                "You are on the free tier (20 requests/day). "
+                "Wait until tomorrow or upgrade at https://ai.google.dev/gemini-api/docs/rate-limits"
+            ),
+        )
+    if "401" in msg or "api_key" in msg or "invalid" in msg and "key" in msg:
+        return HTTPException(
+            status_code=401,
+            detail="Invalid or missing Gemini API key. Check GOOGLE_API_KEY in your .env file.",
+        )
+    if "503" in msg or "unavailable" in msg:
+        return HTTPException(
+            status_code=503,
+            detail="Gemini API is temporarily unavailable. Please try again in a moment.",
+        )
+    return HTTPException(status_code=502, detail=f"LLM error: {exc}")
+
+
+# ─── Routes ───────────────────────────────────────────────────────────────────
 
 @app.get("/health")
 def health() -> dict:
@@ -207,33 +234,33 @@ async def analyze_resume(
     resume: Annotated[UploadFile, File(description="PDF resume, max 5 MB")],
     job_description: Annotated[Optional[str], Form()] = "",
 ) -> ResumeAnalysis:
-    # Rate-limit by client IP
+
+    # Rate limit by IP
     client_ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "unknown")
     _check_rate_limit(client_ip.split(",")[0].strip())
 
-    # File-type validation (extension + magic bytes)
-    filename = (resume.filename or "").lower()
-    if not filename.endswith(".pdf"):
+    # Extension check
+    if not (resume.filename or "").lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are accepted.")
 
     content = await resume.read()
 
     # Size check
-    max_bytes = 5 * 1024 * 1024
-    if len(content) > max_bytes:
+    if len(content) > 5 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="File too large. Maximum size is 5 MB.")
 
     # Extract text (includes magic-bytes check)
     resume_text = _extract_text(content)
 
-    # Build and invoke chain with timeout
+    # Get LLM
     try:
-        llm   = _get_llm()
+        llm = _get_llm()
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     chain = ANALYSIS_PROMPT | llm
 
+    # Invoke with timeout — no LangChain retries (max_retries=0 on LLM)
     try:
         response = await asyncio.wait_for(
             asyncio.get_event_loop().run_in_executor(
@@ -248,7 +275,7 @@ async def analyze_resume(
     except asyncio.TimeoutError:
         raise HTTPException(status_code=504, detail="Analysis timed out. Please try again.")
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"LLM error: {exc}") from exc
+        raise _classify_llm_error(exc) from exc
 
     # Strip accidental markdown fences
     raw = response.content.strip()
@@ -260,7 +287,6 @@ async def analyze_resume(
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=502, detail=f"LLM returned invalid JSON: {exc}") from exc
 
-    # Validate with Pydantic
     try:
         result = ResumeAnalysis(**data)
     except Exception as exc:
